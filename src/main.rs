@@ -23,6 +23,7 @@ use windows_sys::{
 mod events;
 mod lock;
 mod paint;
+mod tray;
 const BUTTONS: [i32; 6] = [110, 111, 112, 113, 121, 122];
 const PARTS: [i32; 3] = [131, 133, 135];
 const TBM_GETPOS: u32 = WM_USER;
@@ -141,7 +142,7 @@ fn observe(h: HWND, event: events::Event) {
     } else {
         set(h, 106, "Cancelled");
         set(h, 117, "Start timer");
-        set(h, 120, "Minimize to keep StayLit running.");
+        set(h, 120, "Minimize or close to send StayLit to the tray.");
         edit(h);
     }
     power(h, ON.get());
@@ -301,7 +302,7 @@ fn action(h: HWND, cancel: bool) {
             if active {
                 "Apply changes restarts the countdown."
             } else {
-                "Minimize to keep StayLit running."
+                "Minimize or close to send StayLit to the tray."
             },
         );
         power(h, ON.get());
@@ -326,6 +327,7 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 paint::fonts(h);
                 paint::center_inputs(h);
                 lock::init(h);
+                tray::add(h);
                 SendDlgItemMessageW(
                     h,
                     114,
@@ -398,12 +400,14 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
             WM_TIMER if wp == 2 => refresh(h),
             WM_TIMER if wp == 3 => lock::tick(h),
             WM_TIMER => tick(h),
-            WM_CLOSE => {
-                if running() || lock::active() {
-                    ShowWindow(h, SW_MINIMIZE);
-                    set(h, 120, "Cancel active timers before closing StayLit.");
-                } else {
-                    EndDialog(h, 0);
+            WM_CLOSE => tray::hide(h),
+            WM_SYSCOMMAND if (wp as u32 & 0xfff0) == SC_MINIMIZE => tray::hide(h),
+            WM_SIZE if wp == SIZE_MINIMIZED as usize => tray::hide(h),
+            tray::CALLBACK => tray::callback(h, lp as u32),
+            WM_DESTROY => tray::remove(h),
+            _ if tray::recreated(msg) => {
+                if !tray::add(h) {
+                    tray::restore(h);
                 }
             }
             _ => return 0,

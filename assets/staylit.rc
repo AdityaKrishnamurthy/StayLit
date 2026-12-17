@@ -40,7 +40,7 @@ BEGIN
     CONTROL "Start timer", 117, "Button", BS_OWNERDRAW | WS_TABSTOP, 16, 238, 117, 24
     CONTROL "Cancel shutdown", 118, "Button", BS_OWNERDRAW | WS_TABSTOP, 139, 238, 117, 24
     CONTROL "Save your work. Windows will force apps to close.", 119, "Static", SS_OWNERDRAW, 8, 270, 256, 13
-    CONTROL "Minimize to keep StayLit running.", 120, "Static", SS_OWNERDRAW, 8, 283, 256, 13
+    CONTROL "Minimize or close to send StayLit to the tray.", 120, "Static", SS_OWNERDRAW, 8, 283, 256, 13
 END
 
 1 VERSIONINFO
