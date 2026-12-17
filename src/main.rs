@@ -254,6 +254,7 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 let icon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
                 SendMessageW(h, WM_SETICON, ICON_BIG as usize, icon as isize);
                 paint::fonts(h);
+                paint::center_inputs(h);
                 SendDlgItemMessageW(
                     h,
                     114,
@@ -325,6 +326,10 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
 }
 fn main() {
     unsafe {
+        let Some(_graphics) = paint::Engine::start() else {
+            error(null_mut(), "Cannot start Windows graphics.");
+            return;
+        };
         let name = if cfg!(debug_assertions) {
             w!("Local\\StayLit.Simulation")
         } else {
