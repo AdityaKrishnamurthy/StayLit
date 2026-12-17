@@ -2,7 +2,8 @@
 
 pub const MAX_SECONDS: u32 = 315_360_000;
 pub const PRESETS: [u32; 4] = [900, 1800, 3600, 7200];
-pub const SHUTDOWN_ARGS: [&str; 4] = ["/s", "/f", "/t", "0"];
+mod schedule;
+pub use schedule::{Outcome, Request};
 
 pub fn seconds(input: &str) -> Option<u32> {
     input
@@ -25,7 +26,7 @@ pub fn clock(seconds: u32) -> String {
 pub enum Tick {
     Idle,
     Remaining(u32),
-    Shutdown,
+    Elapsed,
 }
 
 #[derive(Default)]
@@ -55,7 +56,7 @@ impl Timer {
             None => Tick::Idle,
             Some(end) if now_ms >= end => {
                 self.cancel();
-                Tick::Shutdown
+                Tick::Elapsed
             }
             Some(end) => Tick::Remaining((end - now_ms).div_ceil(1000) as u32),
         }
@@ -93,7 +94,7 @@ mod tests {
         assert!(!t.start(90, 1));
         assert_eq!(t.tick(1080), Tick::Remaining(3599));
         assert_eq!(t.tick(3_600_079), Tick::Remaining(1));
-        assert_eq!(t.tick(3_600_250), Tick::Shutdown);
+        assert_eq!(t.tick(3_600_250), Tick::Elapsed);
         assert_eq!(t.tick(3_600_500), Tick::Idle);
     }
 
@@ -105,6 +106,6 @@ mod tests {
         t.cancel();
         assert_eq!(t.tick(30_002), Tick::Idle);
         assert!(t.start(40_000, 1));
-        assert_eq!(t.tick(41_000), Tick::Shutdown);
+        assert_eq!(t.tick(41_000), Tick::Elapsed);
     }
 }
