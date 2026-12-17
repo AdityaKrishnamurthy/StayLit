@@ -158,6 +158,9 @@ pub fn edited(h: HWND, id: i32) {
     changed(h, i);
 }
 pub fn changed(h: HWND, i: usize) {
+    if i == POWER && !timer(i).busy() {
+        STATUS.set("Ready");
+    }
     dirty(i, timer(i).busy());
     render(h);
 }
@@ -232,16 +235,14 @@ pub fn countdowns(h: HWND) {
     } else if p.paused() {
         format!("{} paused · Resume to continue", p.action.name())
     } else if p.active() {
-        let target = platform::wall_after(p.remaining(n).unwrap_or_default())
-            .map(clock)
-            .unwrap_or_default();
+        let target = platform::deadline(p, n).map(clock).unwrap_or_default();
         format!("{} at {target} · Local time", p.action.name())
     } else if at(POWER) {
         format!("{} · 24-hour clock", clock_label(h, POWER))
     } else if parsed(h, POWER).is_none() {
         "Enter a duration greater than zero.".into()
     } else {
-        "Hours  :  Minutes  :  Seconds".into()
+        "Hours  ·  Minutes  ·  Seconds".into()
     };
     set(h, 108, &caption);
 }
@@ -285,9 +286,9 @@ pub fn render(h: HWND) {
             if t.external() {
                 "Replace timer"
             } else if DIRTY.get()[i] {
-                "Apply"
+                if i == LOCK { "Apply" } else { "Apply changes" }
             } else {
-                "Restart"
+                "Restart timer"
             }
         } else if i == LOCK {
             "Start lock"
@@ -310,7 +311,7 @@ pub fn render(h: HWND) {
         h,
         115,
         if at(POWER) {
-            "Seconds left"
+            "Delay (sec)"
         } else {
             "Total seconds"
         },

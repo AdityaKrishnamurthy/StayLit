@@ -128,6 +128,12 @@ impl Countdown {
             _ => None,
         }
     }
+    pub fn remaining_ms(self, now: u64) -> Option<u64> {
+        match self.state {
+            State::Active { end, .. } => Some(end.saturating_sub(now)),
+            _ => None,
+        }
+    }
     pub fn elapsed(&mut self, now: u64) -> Option<Action> {
         if matches!(self.state,State::Active{end,..} if now>=end) {
             self.clear();
@@ -193,6 +199,11 @@ impl Countdown {
         let old = *self;
         if old.system() {
             self.cancel(backend, false)?;
+            if action.windows() {
+                // Allow Winlogon to finish processing the abort before submitting
+                // another request. Still handle a slow transition in arm().
+                backend.wait(120);
+            }
         }
         if let Err(reason) = self.arm(backend, action, duration, old.system()) {
             if !old.system() {

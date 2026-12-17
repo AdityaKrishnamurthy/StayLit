@@ -101,11 +101,16 @@ fn icon() -> HICON {
         };
         ICONS.set(icons);
     }
-    icons[index]
+    if icons[index].is_null() {
+        unsafe { LoadIconW(GetModuleHandleW(null()), 1usize as _) }
+    } else {
+        icons[index]
+    }
 }
 fn notify(h: HWND, op: u32, title: &str) -> bool {
     if cfg!(debug_assertions) {
-        return true;
+        // Exercise creation and caching without registering anything with Explorer.
+        return !icon().is_null();
     }
     unsafe {
         let mut data = NOTIFYICONDATAW {

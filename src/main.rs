@@ -243,8 +243,12 @@ fn operate(h: HWND, i: usize, op: Operation) {
             });
             let mut watch = LAST.get();
             watch.expect(t.key(), now());
-            if !cfg!(debug_assertions) && !t.system() {
-                watch.last = events::latest();
+            if !cfg!(debug_assertions)
+                && let Some(e) = events::latest()
+                && ((!t.system() && !e.pending) || (e.pending && e.key == t.key()))
+            {
+                watch.last = Some(e);
+                watch.awaiting = None;
             }
             LAST.set(watch);
         }
@@ -277,6 +281,12 @@ fn cancel_all(h: HWND, exit: bool) {
         dirty(i, false);
     }
     STATUS.set("Cancelled");
+    if !cfg!(debug_assertions) {
+        LAST.set(events::Watch {
+            last: events::latest().filter(|e| !e.pending),
+            ..Default::default()
+        });
+    }
     if exit {
         unsafe {
             EndDialog(h, 0);

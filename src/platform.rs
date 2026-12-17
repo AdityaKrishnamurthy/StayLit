@@ -205,6 +205,11 @@ fn utc_now() -> SYSTEMTIME {
     }
     s
 }
+pub fn deadline(t: Countdown, n: u64) -> Option<u32> {
+    Some(time(&local(&date(
+        ticks(&utc_now())? + t.remaining_ms(n)? * 10_000,
+    )?)?))
+}
 pub fn wall_after(seconds: u32) -> Option<u32> {
     Some(time(&local(&date(
         ticks(&utc_now())? + seconds as u64 * 10_000_000,
