@@ -6,7 +6,7 @@ Open `builds\StayLit.exe` on 64-bit Windows. The EXE runs by itself and uses you
 - Choose a preset, slide from 1 minute to 24 hours, type hours, minutes and seconds, or enter 1 to 315360000 total seconds. The manual fields support durations longer than 24 hours. **Start timer** runs Windows `shutdown.exe /s /t SECONDS`. Save your work first. A positive timeout forces applications to close at shutdown.
 - During a countdown, choose a new duration and click **Apply changes**. The old deadline stays active until then. StayLit aborts the old shutdown and schedules a fresh countdown. If the replacement fails after cancellation, the old timer is cleared.
 - **Cancel shutdown** runs `shutdown.exe /a`. It can cancel the pending Windows shutdown even if another program started it. Closing the window during a countdown minimizes it. Cancel first to exit.
-- Windows owns the scheduled shutdown. Ending StayLit in Task Manager does not cancel it. The displayed countdown is local and does not detect external changes. If you cancel in PowerShell, use **Cancel shutdown** in StayLit to clear its display.
+- Windows owns the scheduled shutdown. Ending StayLit in Task Manager does not cancel it. StayLit checks the local Windows System event log at launch and every three seconds for shutdown requests and cancellations. For an external shutdown, **Pending** indicates a recorded request without a subsequent cancellation or restart. Windows does not include the timeout in this event. Use **Cancel shutdown** to abort it or enter a duration and click **Replace timer**. Detection depends on available events and may be stale if logging is interrupted. A countdown started in StayLit uses a local clock.
 
 ## Build
 
@@ -20,4 +20,3 @@ Copy-Item target\release\staylit.exe builds\StayLit.exe
 ```
 
 Debug builds display “Simulation” and simulate shutdown requests. They use real display wake controls. Release builds invoke the Windows system copy of shutdown.exe. The EXE includes the Windows resources and statically linked C runtime.
-

@@ -20,12 +20,15 @@ use windows_sys::{
     },
     core::w,
 };
+mod events;
 mod paint;
 const BUTTONS: [i32; 6] = [110, 111, 112, 113, 121, 122];
 const PARTS: [i32; 3] = [131, 133, 135];
 const TBM_GETPOS: u32 = WM_USER;
 
 thread_local! {
+    static EXTERNAL:Cell<bool>=const{Cell::new(false)};
+    static LAST:Cell<Option<events::Event>>=const{Cell::new(None)};
     static SYNC:Cell<bool>=const{Cell::new(false)};
     static TIMER: RefCell<Timer> = RefCell::default();
     static ON: Cell<bool> = const { Cell::new(false) };
@@ -98,7 +101,49 @@ fn execute(r: Request) -> Result<Outcome, String> {
 }
 
 fn running() -> bool {
-    TIMER.with_borrow(|t| t.running())
+    EXTERNAL.get() || TIMER.with_borrow(|t| t.running())
+}
+
+// Compare event identities so our own request keeps its precise local countdown.
+fn refresh(h: HWND) {
+    let Some(event) = events::latest() else {
+        return;
+    };
+    observe(h, event);
+}
+fn observe(h: HWND, event: events::Event) {
+    let previous = LAST.replace(Some(event));
+    if previous == Some(event) {
+        return;
+    }
+    if event.pending
+        && TIMER.with_borrow(|timer| timer.running())
+        && previous.is_none_or(|last| !last.pending)
+    {
+        // The local scheduling command can finish just before its event is published.
+        return;
+    }
+    if !event.pending && !running() {
+        return;
+    }
+    TIMER.with_borrow_mut(|t| t.cancel());
+    unsafe {
+        KillTimer(h, 1);
+    }
+    EXTERNAL.set(event.pending);
+    if event.pending {
+        set(h, 106, "Windows");
+        set(h, 107, "Pending");
+        set(h, 116, "");
+        set(h, 117, "Replace timer");
+        set(h, 120, "Windows did not report the remaining time.");
+    } else {
+        set(h, 106, "Cancelled");
+        set(h, 117, "Start timer");
+        set(h, 120, "Minimize to keep StayLit running.");
+        edit(h);
+    }
+    power(h, ON.get());
 }
 fn power(h: HWND, on: bool) {
     let active = running();
@@ -192,6 +237,16 @@ fn edit(h: HWND) {
 }
 fn action(h: HWND, cancel: bool) {
     unsafe {
+        if !cancel && EXTERNAL.get() {
+            if seconds(&text(h, 116)).is_none() {
+                return;
+            }
+            if let Err(msg) = execute(Request::Abort) {
+                error(h, &msg);
+                return;
+            }
+            EXTERNAL.set(false);
+        }
         let result = if cancel {
             TIMER.with_borrow_mut(|t| t.abort(execute)).map(|o| {
                 if o == Outcome::Done {
@@ -208,6 +263,20 @@ fn action(h: HWND, cancel: bool) {
                 .with_borrow_mut(|t| t.apply(GetTickCount64(), s, execute))
                 .map(|_| "Time left")
         };
+        if result.is_ok() {
+            EXTERNAL.set(false);
+        } else if EXTERNAL.get() {
+            if let Err(msg) = result {
+                error(h, &msg);
+            }
+            return;
+        }
+        if result.is_ok()
+            && !cfg!(debug_assertions)
+            && let Some(event) = events::latest()
+        {
+            LAST.set(Some(event));
+        }
         let active = running();
         if active {
             SetTimer(h, 1, 250, None);
@@ -269,6 +338,18 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 SendDlgItemMessageW(h, 114, TBM_SETPAGESIZE, 0, 60);
                 set(h, 116, "3600");
                 power(h, true);
+                if !cfg!(debug_assertions) {
+                    refresh(h);
+                    SetTimer(h, 2, 3000, None);
+                } else if std::env::var_os("STAYLIT_SIMULATE_PENDING").is_some() {
+                    observe(
+                        h,
+                        events::Event {
+                            record: 1,
+                            pending: true,
+                        },
+                    );
+                }
             }
             WM_PAINT => paint::fields(h),
             WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => {
@@ -310,6 +391,7 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 }
                 _ => return 0,
             },
+            WM_TIMER if wp == 2 => refresh(h),
             WM_TIMER => tick(h),
             WM_CLOSE => {
                 if running() {
