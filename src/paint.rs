@@ -11,7 +11,7 @@ pub fn fonts(h: HWND) {
             (13, 600, &[101, 105][..]),
             (28, 600, &[107]),
             (11, 600, &[103, 117, 118, 131, 133, 135, 116]),
-            (10, 600, &[106, 110, 111, 112, 113, 121, 122]),
+            (10, 600, &[140, 142, 143, 106, 110, 111, 112, 113, 121, 122]),
             (10, 400, &[102, 115, 130, 132, 134, 136]),
             (10, 400, &[119, 120, 123, 124]),
         ] {
@@ -183,12 +183,12 @@ pub fn button(h: HWND, b: &DRAWITEMSTRUCT) {
         }
         if b.CtlType == ODT_STATIC {
             let color = match id {
-                101 | 105 => INK,
-                106 | 107 => TEAL,
+                101 | 105 | 140 => INK,
+                106 | 107 | 142 => TEAL,
                 _ => MUTED,
             };
             let align = match id {
-                101 | 102 | 105 | 123 => DT_LEFT,
+                101 | 102 | 105 | 123 | 140 => DT_LEFT,
                 106 | 124 => DT_RIGHT,
                 _ => DT_CENTER,
             };
@@ -205,7 +205,9 @@ pub fn button(h: HWND, b: &DRAWITEMSTRUCT) {
             (0x4c4604, WHITE)
         } else if id == 117 {
             (TEAL, WHITE)
-        } else if selected {
+        } else if id == 143 && lock::active() {
+            (0xeeeeff, 0x3834a5)
+        } else if selected || id == 143 {
             (0xeeeacf, TEAL)
         } else if id == 118 {
             (0xeeeeff, 0x3834a5)

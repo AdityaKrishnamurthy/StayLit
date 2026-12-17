@@ -21,6 +21,7 @@ use windows_sys::{
     core::w,
 };
 mod events;
+mod lock;
 mod paint;
 const BUTTONS: [i32; 6] = [110, 111, 112, 113, 121, 122];
 const PARTS: [i32; 3] = [131, 133, 135];
@@ -146,7 +147,7 @@ fn observe(h: HWND, event: events::Event) {
     power(h, ON.get());
 }
 fn power(h: HWND, on: bool) {
-    let active = running();
+    let active = running() || lock::active();
     let state = ES_CONTINUOUS
         | if on {
             ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
@@ -324,6 +325,7 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 SendMessageW(h, WM_SETICON, ICON_BIG as usize, icon as isize);
                 paint::fonts(h);
                 paint::center_inputs(h);
+                lock::init(h);
                 SendDlgItemMessageW(
                     h,
                     114,
@@ -366,11 +368,13 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 return GetStockObject(WHITE_BRUSH) as isize;
             }
             WM_DRAWITEM => paint::button(h, &*(lp as *const DRAWITEMSTRUCT)),
+            WM_HSCROLL if lp as HWND == GetDlgItem(h, 141) => lock::slide(h),
             WM_HSCROLL => {
                 let min = SendDlgItemMessageW(h, 114, TBM_GETPOS, 0, 0);
                 set(h, 116, &(min * 60).to_string());
             }
             WM_COMMAND => match ((wp & 65535) as i32, (wp >> 16) as u32) {
+                (143, BN_CLICKED) => lock::toggle(h),
                 (103, BN_CLICKED) => power(h, !ON.get()),
                 (id, BN_CLICKED) if BUTTONS.contains(&id) => {
                     if let Some(index) = BUTTONS.iter().position(|&n| n == id) {
@@ -392,11 +396,12 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 _ => return 0,
             },
             WM_TIMER if wp == 2 => refresh(h),
+            WM_TIMER if wp == 3 => lock::tick(h),
             WM_TIMER => tick(h),
             WM_CLOSE => {
-                if running() {
+                if running() || lock::active() {
                     ShowWindow(h, SW_MINIMIZE);
-                    set(h, 120, "Cancel shutdown before closing StayLit.");
+                    set(h, 120, "Cancel active timers before closing StayLit.");
                 } else {
                     EndDialog(h, 0);
                 }
