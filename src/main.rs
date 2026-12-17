@@ -21,9 +21,12 @@ use windows_sys::{
     core::w,
 };
 mod paint;
+const BUTTONS: [i32; 6] = [110, 111, 112, 113, 121, 122];
+const PARTS: [i32; 3] = [131, 133, 135];
 const TBM_GETPOS: u32 = WM_USER;
 
 thread_local! {
+    static SYNC:Cell<bool>=const{Cell::new(false)};
     static TIMER: RefCell<Timer> = RefCell::default();
     static ON: Cell<bool> = const { Cell::new(false) };
     static FONTS: RefCell<Vec<HFONT>> = const { RefCell::new(Vec::new()) };
@@ -143,6 +146,25 @@ fn tick(h: HWND) {
         Tick::Idle => {}
     }
 }
+fn sync(h: HWND, source: i32) {
+    if SYNC.replace(true) {
+        return;
+    }
+    if source == 116 {
+        let total = seconds(&text(h, 116)).unwrap_or(0);
+        for (id, n) in PARTS
+            .into_iter()
+            .zip([total / 3600, total / 60 % 60, total % 60])
+        {
+            set(h, id, &n.to_string());
+        }
+    } else {
+        let total = staylit::duration(PARTS.map(|i| text(h, i)));
+        set(h, 116, &total.map(|v| v.to_string()).unwrap_or_default());
+    }
+    SYNC.set(false);
+    edit(h);
+}
 fn edit(h: HWND) {
     unsafe {
         let value = seconds(&text(h, 116));
@@ -159,11 +181,11 @@ fn edit(h: HWND) {
                 114,
                 TBM_SETPOS,
                 1,
-                ((s + 30) / 60).clamp(1, 180) as isize,
+                ((s + 30) / 60).clamp(1, staylit::SLIDER_MINUTES) as isize,
             );
         }
         EnableWindow(GetDlgItem(h, 117), value.is_some() as i32);
-        for id in 110..114 {
+        for id in BUTTONS {
             InvalidateRect(GetDlgItem(h, id), null(), 0);
         }
     }
@@ -232,18 +254,29 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 let icon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
                 SendMessageW(h, WM_SETICON, ICON_BIG as usize, icon as isize);
                 paint::fonts(h);
-                SendDlgItemMessageW(h, 114, TBM_SETRANGE, 1, 1 | (180 << 16));
+                SendDlgItemMessageW(
+                    h,
+                    114,
+                    TBM_SETRANGE,
+                    1,
+                    1 | ((staylit::SLIDER_MINUTES as isize) << 16),
+                );
                 SendDlgItemMessageW(h, 116, EM_SETLIMITTEXT, 9, 0);
+                for id in PARTS {
+                    SendDlgItemMessageW(h, id, EM_SETLIMITTEXT, 5, 0);
+                }
+                SendDlgItemMessageW(h, 114, TBM_SETPAGESIZE, 0, 60);
                 set(h, 116, "3600");
                 power(h, true);
             }
-            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC => {
+            WM_PAINT => paint::fields(h),
+            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => {
                 let dc = wp as HDC;
                 SetBkColor(dc, paint::WHITE);
                 SetTextColor(
                     dc,
                     match GetDlgCtrlID(lp as HWND) {
-                        101 | 105 => paint::INK,
+                        101 | 105 | 131 | 133 | 135 | 116 => paint::INK,
                         106 | 107 => paint::TEAL,
                         _ => paint::MUTED,
                     },
@@ -257,10 +290,18 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
             }
             WM_COMMAND => match ((wp & 65535) as i32, (wp >> 16) as u32) {
                 (103, BN_CLICKED) => power(h, !ON.get()),
-                (id @ 110..=113, BN_CLICKED) => {
-                    set(h, 116, &PRESETS[(id - 110) as usize].to_string())
+                (id, BN_CLICKED) if BUTTONS.contains(&id) => {
+                    if let Some(index) = BUTTONS.iter().position(|&n| n == id) {
+                        set(h, 116, &PRESETS[index].to_string());
+                    }
                 }
-                (116, EN_CHANGE) => edit(h),
+                (id @ (116 | 131 | 133 | 135), EN_CHANGE) => sync(h, id),
+                (id @ (116 | 131 | 133 | 135), EN_SETFOCUS | EN_KILLFOCUS) => {
+                    InvalidateRect(h, null(), 0);
+                    if wp >> 16 == EN_SETFOCUS as usize {
+                        PostMessageW(GetDlgItem(h, id), EM_SETSEL, 0, -1);
+                    }
+                }
                 (117, BN_CLICKED) => action(h, false),
                 (118, BN_CLICKED) => action(h, true),
                 (IDCANCEL, _) => {

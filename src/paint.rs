@@ -9,9 +9,11 @@ pub fn fonts(h: HWND) {
     unsafe {
         for (pt, weight, ids) in [
             (13, 600, &[101, 105][..]),
-            (26, 600, &[107]),
-            (10, 600, &[103, 106, 110, 111, 112, 113, 117, 118]),
-            (9, 400, &[119, 120]),
+            (28, 600, &[107]),
+            (11, 600, &[103, 117, 118, 131, 133, 135, 116]),
+            (10, 600, &[106, 110, 111, 112, 113, 121, 122]),
+            (10, 400, &[102, 115, 130, 132, 134, 136]),
+            (10, 400, &[119, 120, 123, 124]),
         ] {
             let font = CreateFontW(
                 -((pt * GetDpiForWindow(h) as i32 + 36) / 72),
@@ -25,9 +27,13 @@ pub fn fonts(h: HWND) {
                 1,
                 0,
                 0,
-                5,
+                ANTIALIASED_QUALITY as u32,
                 0,
-                w!("Segoe UI"),
+                if weight == 600 {
+                    w!("Segoe UI Semibold")
+                } else {
+                    w!("Segoe UI")
+                },
             );
             FONTS.with_borrow_mut(|v| v.push(font));
             for id in ids {
@@ -54,8 +60,14 @@ pub fn button(h: HWND, b: &DRAWITEMSTRUCT) {
         let scale = GetDpiForWindow(h) as i32;
         let px = |n: i32| (n * scale + 48) / 96;
         FillRect(dc, &r, GetStockObject(WHITE_BRUSH));
-        let selected = (110..=113).contains(&id)
-            && seconds(&text(h, 116)) == Some(PRESETS[(id - 110) as usize]);
+        if id == 104 {
+            rounded(dc, r, 0xF0EAE4, 0);
+            return;
+        }
+        let selected = BUTTONS
+            .iter()
+            .position(|&n| n == id)
+            .is_some_and(|i| seconds(&text(h, 116)) == Some(PRESETS[i]));
         let (bg, fg) = if b.itemState & ODS_DISABLED != 0 {
             (0xf4f2ee, MUTED)
         } else if b.itemState & ODS_SELECTED != 0 {
@@ -63,11 +75,11 @@ pub fn button(h: HWND, b: &DRAWITEMSTRUCT) {
         } else if id == 117 {
             (TEAL, WHITE)
         } else if selected {
-            (0xe6f5d8, TEAL)
+            (0xeeeacf, TEAL)
         } else if id == 118 {
             (0xeeeeff, 0x3834a5)
         } else {
-            (0xf8f5f1, INK)
+            (0xf7f3ef, INK)
         };
         let mut align = DT_CENTER;
         let mut color = fg;
@@ -111,5 +123,29 @@ pub fn button(h: HWND, b: &DRAWITEMSTRUCT) {
             InflateRect(&mut rect, -px(3), -px(3));
             DrawFocusRect(dc, &rect);
         }
+    }
+}
+
+pub fn fields(h: HWND) {
+    unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+        let mut ps = PAINTSTRUCT::default();
+        let dc = BeginPaint(h, &mut ps);
+        FillRect(dc, &ps.rcPaint, GetStockObject(WHITE_BRUSH));
+        let dpi = GetDpiForWindow(h) as i32;
+        for id in [131, 133, 135, 116] {
+            let edit = GetDlgItem(h, id);
+            let mut r = RECT::default();
+            GetWindowRect(edit, &mut r);
+            MapWindowPoints(null_mut(), h, (&mut r as *mut RECT).cast(), 2);
+            InflateRect(&mut r, 5 * dpi / 96, 7 * dpi / 96);
+            let focus = GetFocus() == edit;
+            let radius = 14 * dpi / 96;
+            rounded(dc, r, if focus { TEAL } else { 0xd8cfc3 }, radius);
+            let border = if focus { 2 } else { 1 };
+            InflateRect(&mut r, -border, -border);
+            rounded(dc, r, WHITE, radius - 2 * border);
+        }
+        EndPaint(h, &ps);
     }
 }

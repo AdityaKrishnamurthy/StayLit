@@ -1,7 +1,23 @@
 #![forbid(unsafe_code)]
 
 pub const MAX_SECONDS: u32 = 315_360_000;
-pub const PRESETS: [u32; 4] = [900, 1800, 3600, 7200];
+pub const PRESETS: [u32; 6] = [900, 1800, 3600, 7200, 14400, 28800];
+pub const SLIDER_MINUTES: u32 = 24 * 60;
+
+pub fn duration(parts: [String; 3]) -> Option<u32> {
+    let [h, m, s] = parts.map(|v| {
+        if v.is_empty() {
+            Some(0)
+        } else {
+            v.parse::<u32>().ok()
+        }
+    });
+    let total = h?
+        .checked_mul(3600)?
+        .checked_add(m?.checked_mul(60)?)?
+        .checked_add(s?)?;
+    (1..=MAX_SECONDS).contains(&total).then_some(total)
+}
 mod schedule;
 pub use schedule::{Outcome, Request};
 
@@ -78,10 +94,25 @@ mod tests {
     }
 
     #[test]
+    fn custom_hours() {
+        for (parts, expected) in [
+            (["7", "15", "30"], Some(26130)),
+            (["24", "0", "0"], Some(86400)),
+            (["36", "", ""], Some(129600)),
+            (["87601", "0", "0"], None),
+            (["", "", ""], None),
+        ] {
+            assert_eq!(duration(parts.map(String::from)), expected);
+        }
+        assert_eq!(SLIDER_MINUTES * 60, 86400);
+    }
+    #[test]
     fn labels() {
         assert_eq!(
             PRESETS.map(clock),
-            ["00:15:00", "00:30:00", "01:00:00", "02:00:00"]
+            [
+                "00:15:00", "00:30:00", "01:00:00", "02:00:00", "04:00:00", "08:00:00"
+            ]
         );
         assert_eq!(clock(86401), "24:00:01");
     }

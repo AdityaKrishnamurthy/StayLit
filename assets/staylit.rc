@@ -3,29 +3,40 @@
 1 RT_MANIFEST "assets/staylit.manifest"
 1 ICON "assets/staylit.ico"
 
-100 DIALOGEX 0, 0, 264, 267
-STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+100 DIALOGEX 0, 0, 272, 279
+STYLE DS_SETFONT | DS_CENTER | WS_CLIPCHILDREN | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 CAPTION "StayLit"
 FONT 10, "Segoe UI"
 BEGIN
-    LTEXT "Keep screen on", 101, 16, 12, 166, 15
-    LTEXT "Display and PC stay awake.", 102, 16, 30, 180, 13
-    CONTROL "On", 103, "Button", BS_OWNERDRAW | WS_TABSTOP, 201, 15, 47, 23
-    CONTROL "", 104, "Static", SS_ETCHEDHORZ, 16, 51, 232, 1
-    LTEXT "Shutdown timer", 105, 16, 61, 150, 16
-    RTEXT "Ready", 106, 164, 64, 84, 13
-    CTEXT "01:00:00", 107, 12, 80, 240, 31
-    CONTROL "15 min", 110, "Button", BS_OWNERDRAW | WS_TABSTOP, 16, 117, 54, 21
-    CONTROL "30 min", 111, "Button", BS_OWNERDRAW | WS_TABSTOP, 75, 117, 54, 21
-    CONTROL "60 min", 112, "Button", BS_OWNERDRAW | WS_TABSTOP, 134, 117, 54, 21
-    CONTROL "2 hours", 113, "Button", BS_OWNERDRAW | WS_TABSTOP, 193, 117, 55, 21
-    CONTROL "Minutes", 114, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 12, 144, 240, 17
-    LTEXT "Duration in seconds", 115, 16, 172, 126, 13
-    EDITTEXT 116, 145, 168, 103, 20, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP
-    CONTROL "Start timer", 117, "Button", BS_OWNERDRAW | WS_TABSTOP, 16, 199, 113, 25
-    CONTROL "Cancel shutdown", 118, "Button", BS_OWNERDRAW | WS_TABSTOP, 135, 199, 113, 25
-    CTEXT "Save your work. Windows will force apps to close.", 119, 8, 232, 248, 13
-    CTEXT "Minimize to keep StayLit running.", 120, 8, 246, 248, 13
+    LTEXT "Keep screen on", 101, 16, 11, 164, 15
+    LTEXT "Display and PC stay awake.", 102, 16, 27, 184, 13
+    CONTROL "On", 103, "Button", BS_OWNERDRAW | WS_TABSTOP, 201, 14, 55, 23
+    CONTROL "", 104, "Static", SS_OWNERDRAW, 16, 46, 240, 1
+    LTEXT "Shutdown timer", 105, 16, 55, 150, 16
+    RTEXT "Ready", 106, 164, 57, 92, 13
+    CTEXT "01:00:00", 107, 12, 73, 248, 32
+    CONTROL "15 min", 110, "Button", BS_OWNERDRAW | WS_TABSTOP, 16, 109, 37, 19
+    CONTROL "30 min", 111, "Button", BS_OWNERDRAW | WS_TABSTOP, 56, 109, 37, 19
+    CONTROL "1 hr", 112, "Button", BS_OWNERDRAW | WS_TABSTOP, 96, 109, 37, 19
+    CONTROL "2 hr", 113, "Button", BS_OWNERDRAW | WS_TABSTOP, 136, 109, 37, 19
+    CONTROL "4 hr", 121, "Button", BS_OWNERDRAW | WS_TABSTOP, 176, 109, 37, 19
+    CONTROL "8 hr", 122, "Button", BS_OWNERDRAW | WS_TABSTOP, 216, 109, 40, 19
+    CONTROL "Minutes", 114, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 12, 134, 248, 14
+    LTEXT "1 min", 123, 16, 146, 55, 12
+    RTEXT "24 hr", 124, 195, 146, 61, 12
+    CTEXT "Hours", 130, 16, 162, 45, 13
+    CONTROL "0", 131, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 19, 181, 39, 14
+    CTEXT "Minutes", 132, 66, 162, 45, 13
+    CONTROL "0", 133, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 69, 181, 39, 14
+    CTEXT "Seconds", 134, 116, 162, 45, 13
+    CONTROL "0", 135, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 119, 181, 39, 14
+    CTEXT "=", 136, 163, 181, 15, 14
+    CTEXT "Total seconds", 115, 180, 162, 76, 13
+    CONTROL "", 116, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 183, 181, 70, 14
+    CONTROL "Start timer", 117, "Button", BS_OWNERDRAW | WS_TABSTOP, 16, 211, 117, 24
+    CONTROL "Cancel shutdown", 118, "Button", BS_OWNERDRAW | WS_TABSTOP, 139, 211, 117, 24
+    CTEXT "Save your work. Windows will force apps to close.", 119, 8, 243, 256, 13
+    CTEXT "Minimize to keep StayLit running.", 120, 8, 256, 256, 13
 END
 
 1 VERSIONINFO
