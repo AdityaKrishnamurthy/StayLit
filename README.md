@@ -1,0 +1,22 @@
+# StayLit
+
+Open `builds\StayLit.exe` on 64-bit Windows. The EXE runs by itself and uses your account's permissions. No installation or shortcuts are required.
+
+- **Keep screen on** starts on. Minimize the window to keep the display and PC awake. Switching it off restores the Windows display timeout. During a countdown, StayLit still requests that the PC stay awake. Closing the lid or manually choosing Sleep can suspend the PC.
+- Choose a preset, slide from 1 to 180 minutes, or enter 1 to 315360000 seconds. **Start timer** runs Windows `shutdown.exe /s /t SECONDS`. Save your work first. A positive timeout forces applications to close at shutdown.
+- During a countdown, choose a new duration and click **Apply changes**. The old deadline stays active until then. StayLit aborts the old shutdown and schedules a fresh countdown. If the replacement fails after cancellation, the old timer is cleared.
+- **Cancel shutdown** runs `shutdown.exe /a`. It can cancel the pending Windows shutdown even if another program started it. Closing the window during a countdown minimizes it. Cancel first to exit.
+- Windows owns the scheduled shutdown. Ending StayLit in Task Manager does not cancel it. The displayed countdown is local and does not detect external changes. If you cancel in PowerShell, use **Cancel shutdown** in StayLit to clear its display.
+
+## Build
+
+Use x64 Rust MSVC with Visual Studio C++ Build Tools and the Windows 10 or 11 SDK. Run from the project folder in PowerShell.
+
+```powershell
+cargo test --locked
+cargo build --release --locked
+New-Item -ItemType Directory -Force builds
+Copy-Item target\release\staylit.exe builds\StayLit.exe
+```
+
+Debug builds display “Simulation” and simulate shutdown requests. They use real display wake controls. Release builds invoke the Windows system copy of shutdown.exe. The EXE includes the Windows resources and statically linked C runtime.
