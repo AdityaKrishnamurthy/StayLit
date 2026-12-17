@@ -1,6 +1,6 @@
 [package]
 name = "staylit"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,9 @@ version = "0.61.2"
 features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Registry",
+    "Win32_System_Time",
     "Win32_Graphics_GdiPlus",
     "Win32_Security",
     "Win32_System_EventLog",
@@ -29,4 +32,3 @@ opt-level = "s"
 lto = true
 strip = true
 panic = "abort"
-

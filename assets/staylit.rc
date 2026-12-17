@@ -3,49 +3,102 @@
 1 RT_MANIFEST "assets/staylit.manifest"
 1 ICON "assets/staylit.ico"
 
-100 DIALOGEX 0, 0, 272, 306
+100 DIALOGEX 0, 0, 306, 317
 STYLE DS_SETFONT | DS_CENTER | WS_CLIPCHILDREN | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 CAPTION "StayLit"
 FONT 10, "Segoe UI"
 BEGIN
-    CONTROL "Keep screen on", 101, "Static", SS_OWNERDRAW, 16, 11, 164, 15
-    CONTROL "Display and PC stay awake.", 102, "Static", SS_OWNERDRAW, 16, 27, 184, 13
-    CONTROL "On", 103, "Button", BS_OWNERDRAW | WS_TABSTOP, 201, 14, 55, 23
-    CONTROL "Lock after", 140, "Static", SS_OWNERDRAW, 16, 47, 48, 16
-    CONTROL "Lock delay", 141, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 64, 50, 87, 14
-    CONTROL "30 min", 142, "Static", SS_OWNERDRAW, 149, 47, 51, 16
-    CONTROL "Start lock", 143, "Button", BS_OWNERDRAW | WS_TABSTOP, 201, 45, 55, 20
-    CONTROL "", 104, "Static", SS_OWNERDRAW, 16, 73, 240, 1
-    CONTROL "Shutdown timer", 105, "Static", SS_OWNERDRAW, 16, 82, 150, 16
-    CONTROL "Ready", 106, "Static", SS_OWNERDRAW, 164, 84, 92, 13
-    CONTROL "01:00:00", 107, "Static", SS_OWNERDRAW, 12, 100, 248, 32
-    CONTROL "15 min", 110, "Button", BS_OWNERDRAW | WS_TABSTOP, 16, 136, 37, 19
-    CONTROL "30 min", 111, "Button", BS_OWNERDRAW | WS_TABSTOP, 56, 136, 37, 19
-    CONTROL "1 hr", 112, "Button", BS_OWNERDRAW | WS_TABSTOP, 96, 136, 37, 19
-    CONTROL "2 hr", 113, "Button", BS_OWNERDRAW | WS_TABSTOP, 136, 136, 37, 19
-    CONTROL "4 hr", 121, "Button", BS_OWNERDRAW | WS_TABSTOP, 176, 136, 37, 19
-    CONTROL "8 hr", 122, "Button", BS_OWNERDRAW | WS_TABSTOP, 216, 136, 40, 19
-    CONTROL "Minutes", 114, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 12, 161, 248, 14
-    CONTROL "1 min", 123, "Static", SS_OWNERDRAW, 16, 173, 55, 12
-    CONTROL "24 hr", 124, "Static", SS_OWNERDRAW, 195, 173, 61, 12
-    CONTROL "Hours", 130, "Static", SS_OWNERDRAW, 16, 189, 45, 13
-    CONTROL "0", 131, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 19, 208, 39, 14
-    CONTROL "Minutes", 132, "Static", SS_OWNERDRAW, 66, 189, 45, 13
-    CONTROL "0", 133, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 69, 208, 39, 14
-    CONTROL "Seconds", 134, "Static", SS_OWNERDRAW, 116, 189, 45, 13
-    CONTROL "0", 135, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 119, 208, 39, 14
-    CONTROL "=", 136, "Static", SS_OWNERDRAW, 163, 208, 15, 14
-    CONTROL "Total seconds", 115, "Static", SS_OWNERDRAW, 180, 189, 76, 13
-    CONTROL "", 116, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 183, 208, 70, 14
-    CONTROL "Start timer", 117, "Button", BS_OWNERDRAW | WS_TABSTOP, 16, 238, 117, 24
-    CONTROL "Cancel shutdown", 118, "Button", BS_OWNERDRAW | WS_TABSTOP, 139, 238, 117, 24
-    CONTROL "Save your work. Windows will force apps to close.", 119, "Static", SS_OWNERDRAW, 8, 270, 256, 13
-    CONTROL "Minimize or close to send StayLit to the tray.", 120, "Static", SS_OWNERDRAW, 8, 283, 256, 13
+    CONTROL "Keep screen on", 101, "Static", SS_OWNERDRAW, 15, 7, 139, 16
+    CONTROL "Display and PC stay awake.", 102, "Static", SS_OWNERDRAW, 15, 22, 215, 13
+    CONTROL "On", 103, "Button", BS_OWNERDRAW | WS_TABSTOP, 168, 7, 52, 18
+    CONTROL "Theme", 160, "Button", BS_OWNERDRAW | WS_TABSTOP, 240, 8, 23, 23
+    CONTROL "Settings", 161, "Button", BS_OWNERDRAW | WS_TABSTOP, 268, 8, 23, 23
+    CONTROL "", 109, "Static", SS_OWNERDRAW, 15, 39, 276, 1
+    CONTROL "Screen lock", 140, "Static", SS_OWNERDRAW, 15, 45, 86, 17
+    CONTROL "00:30:00", 142, "Static", SS_OWNERDRAW, 100, 45, 93, 17
+    CONTROL "After", 150, "Button", BS_OWNERDRAW | WS_TABSTOP, 200, 45, 42, 17
+    CONTROL "At time", 151, "Button", BS_OWNERDRAW | WS_TABSTOP, 245, 45, 46, 17
+    CONTROL "5 min", 144, "Button", BS_OWNERDRAW | WS_TABSTOP, 15, 69, 33, 18
+    CONTROL "15 min", 145, "Button", BS_OWNERDRAW | WS_TABSTOP, 51, 69, 33, 18
+    CONTROL "30 min", 146, "Button", BS_OWNERDRAW | WS_TABSTOP, 87, 69, 33, 18
+    CONTROL "1 hr", 147, "Button", BS_OWNERDRAW | WS_TABSTOP, 123, 69, 33, 18
+    CONTROL "", 152, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 168, 71, 25, 14
+    CONTROL "h", 155, "Static", SS_OWNERDRAW, 197, 71, 10, 14
+    CONTROL "", 153, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 212, 71, 25, 14
+    CONTROL "m", 156, "Static", SS_OWNERDRAW, 241, 71, 10, 14
+    CONTROL "", 154, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 256, 71, 25, 14
+    CONTROL "s", 157, "Static", SS_OWNERDRAW, 285, 71, 10, 14
+    CONTROL "Lock delay", 141, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 11, 96, 101, 14
+    CONTROL "Start lock", 143, "Button", BS_OWNERDRAW | WS_TABSTOP, 114, 92, 61, 20
+    CONTROL "Pause", 148, "Button", BS_OWNERDRAW | WS_TABSTOP, 179, 92, 50, 20
+    CONTROL "Cancel", 149, "Button", BS_OWNERDRAW | WS_TABSTOP, 233, 92, 58, 20
+    CONTROL "", 104, "Static", SS_OWNERDRAW, 15, 119, 276, 1
+    CONTROL "Shutdown", 105, "Button", BS_OWNERDRAW | WS_TABSTOP, 15, 126, 85, 19
+    CONTROL "Ready", 106, "Static", SS_OWNERDRAW, 102, 127, 95, 17
+    CONTROL "After", 162, "Button", BS_OWNERDRAW | WS_TABSTOP, 200, 127, 42, 17
+    CONTROL "At time", 163, "Button", BS_OWNERDRAW | WS_TABSTOP, 245, 127, 46, 17
+    CONTROL "01:00:00", 107, "Static", SS_OWNERDRAW, 15, 146, 276, 30
+    CONTROL "", 108, "Static", SS_OWNERDRAW, 13, 176, 280, 13
+    CONTROL "15 min", 110, "Button", BS_OWNERDRAW | WS_TABSTOP, 15, 193, 41, 18
+    CONTROL "30 min", 111, "Button", BS_OWNERDRAW | WS_TABSTOP, 62, 193, 41, 18
+    CONTROL "1 hr", 112, "Button", BS_OWNERDRAW | WS_TABSTOP, 109, 193, 41, 18
+    CONTROL "2 hr", 113, "Button", BS_OWNERDRAW | WS_TABSTOP, 156, 193, 41, 18
+    CONTROL "4 hr", 121, "Button", BS_OWNERDRAW | WS_TABSTOP, 203, 193, 41, 18
+    CONTROL "8 hr", 122, "Button", BS_OWNERDRAW | WS_TABSTOP, 250, 193, 41, 18
+    CONTROL "1 min", 123, "Static", SS_OWNERDRAW, 15, 214, 28, 14
+    CONTROL "Power delay", 114, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 43, 215, 220, 14
+    CONTROL "24 hr", 124, "Static", SS_OWNERDRAW, 263, 214, 28, 14
+    CONTROL "Hours", 130, "Static", SS_OWNERDRAW, 15, 231, 52, 13
+    CONTROL "", 131, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 18, 249, 46, 14
+    CONTROL "Minutes", 132, "Static", SS_OWNERDRAW, 73, 231, 52, 13
+    CONTROL "", 133, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 76, 249, 46, 14
+    CONTROL "Seconds", 134, "Static", SS_OWNERDRAW, 131, 231, 52, 13
+    CONTROL "", 135, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 134, 249, 46, 14
+    CONTROL "=", 136, "Static", SS_OWNERDRAW, 186, 249, 14, 14
+    CONTROL "Total seconds", 115, "Static", SS_OWNERDRAW, 203, 231, 88, 13
+    CONTROL "", 116, "Edit", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP, 206, 249, 82, 14
+    CONTROL "Start shutdown", 117, "Button", BS_OWNERDRAW | WS_TABSTOP, 15, 273, 118, 21
+    CONTROL "Pause", 125, "Button", BS_OWNERDRAW | WS_TABSTOP, 138, 273, 68, 21
+    CONTROL "Cancel", 118, "Button", BS_OWNERDRAW | WS_TABSTOP, 211, 273, 80, 21
+    CONTROL "Save your work before shutdown.", 119, "Static", SS_OWNERDRAW, 15, 298, 206, 15
+    CONTROL "Cancel all", 120, "Button", BS_OWNERDRAW | WS_TABSTOP, 225, 298, 66, 15
 END
 
+200 DIALOGEX 0, 0, 272, 244
+STYLE DS_SETFONT | DS_CENTER | WS_CLIPCHILDREN | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "StayLit settings"
+FONT 10, "Segoe UI"
+BEGIN
+    CONTROL "Appearance", 201, "Static", SS_OWNERDRAW, 14, 10, 240, 16
+    CONTROL "System", 202, "Button", BS_OWNERDRAW | WS_TABSTOP, 14, 31, 78, 19
+    CONTROL "Light", 203, "Button", BS_OWNERDRAW | WS_TABSTOP, 97, 31, 78, 19
+    CONTROL "Dark", 204, "Button", BS_OWNERDRAW | WS_TABSTOP, 180, 31, 78, 19
+    CONTROL "Battery protection", 205, "Static", SS_OWNERDRAW, 14, 62, 172, 16
+    CONTROL "On", 206, "Button", BS_OWNERDRAW | WS_TABSTOP, 205, 60, 53, 19
+    CONTROL "Let Windows manage sleep on battery at or below", 207, "Static", SS_OWNERDRAW, 14, 79, 245, 13
+    CONTROL "Battery threshold", 208, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 10, 98, 196, 14
+    CONTROL "20%", 209, "Static", SS_OWNERDRAW, 205, 96, 53, 16
+    CONTROL "Timer notifications", 210, "Static", SS_OWNERDRAW, 14, 123, 182, 16
+    CONTROL "On", 211, "Button", BS_OWNERDRAW | WS_TABSTOP, 205, 121, 53, 19
+    CONTROL "Get a warning before an action and snooze for 5 min.", 212, "Static", SS_OWNERDRAW, 14, 140, 248, 14
+    CONTROL "", 213, "Static", SS_OWNERDRAW, 14, 164, 244, 1
+    CONTROL "Restart as administrator", 214, "Button", BS_OWNERDRAW | WS_TABSTOP, 14, 175, 244, 21
+    CONTROL "Use this if Windows denies a power action.", 215, "Static", SS_OWNERDRAW, 14, 197, 244, 14
+    CONTROL "Done", 216, "Button", BS_OWNERDRAW | WS_TABSTOP, 174, 217, 84, 19
+END
+
+300 DIALOGEX 0, 0, 218, 68
+STYLE DS_SETFONT | DS_CENTER | WS_CLIPCHILDREN | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "StayLit"
+FONT 10, "Segoe UI"
+BEGIN
+    CONTROL "", 301, "Static", SS_OWNERDRAW, 9, 5, 200, 23
+    CONTROL "Snooze 5 min", 302, "Button", BS_OWNERDRAW | WS_TABSTOP, 10, 34, 106, 23
+    CONTROL "Dismiss", 303, "Button", BS_OWNERDRAW | WS_TABSTOP, 121, 34, 86, 23
+END
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 2,0,0,0
+PRODUCTVERSION 2,0,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -54,9 +107,9 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "FileDescription", "StayLit"
-      VALUE "FileVersion", "1.0.0"
+      VALUE "FileVersion", "2.0.0"
       VALUE "ProductName", "StayLit"
-      VALUE "ProductVersion", "1.0.0"
+      VALUE "ProductVersion", "2.0.0"
       VALUE "OriginalFilename", "StayLit.exe"
     END
   END
@@ -65,4 +118,3 @@ BEGIN
     VALUE "Translation", 0x409, 1200
   END
 END
-

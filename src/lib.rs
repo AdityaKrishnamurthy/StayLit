@@ -19,7 +19,7 @@ pub fn duration(parts: [String; 3]) -> Option<u32> {
     (1..=MAX_SECONDS).contains(&total).then_some(total)
 }
 mod schedule;
-pub use schedule::{Outcome, Request};
+pub use schedule::{Action, Backend, Countdown, Failure, Request};
 
 pub fn seconds(input: &str) -> Option<u32> {
     input
@@ -36,47 +36,6 @@ pub fn clock(seconds: u32) -> String {
         seconds / 60 % 60,
         seconds % 60
     )
-}
-
-#[derive(Debug, PartialEq)]
-pub enum Tick {
-    Idle,
-    Remaining(u32),
-    Elapsed,
-}
-
-#[derive(Default)]
-pub struct Timer {
-    end_ms: Option<u64>,
-}
-
-impl Timer {
-    pub fn start(&mut self, now_ms: u64, seconds: u32) -> bool {
-        if self.running() || !(1..=MAX_SECONDS).contains(&seconds) {
-            return false;
-        }
-        self.end_ms = now_ms.checked_add(u64::from(seconds) * 1000);
-        self.running()
-    }
-
-    pub fn cancel(&mut self) {
-        self.end_ms = None;
-    }
-
-    pub fn running(&self) -> bool {
-        self.end_ms.is_some()
-    }
-
-    pub fn tick(&mut self, now_ms: u64) -> Tick {
-        match self.end_ms {
-            None => Tick::Idle,
-            Some(end) if now_ms >= end => {
-                self.cancel();
-                Tick::Elapsed
-            }
-            Some(end) => Tick::Remaining((end - now_ms).div_ceil(1000) as u32),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -115,28 +74,5 @@ mod tests {
             ]
         );
         assert_eq!(clock(86401), "24:00:01");
-    }
-
-    #[test]
-    fn expires_once_even_when_a_tick_is_late() {
-        let mut t = Timer::default();
-        assert_eq!(t.tick(0), Tick::Idle);
-        assert!(t.start(80, 3600));
-        assert!(!t.start(90, 1));
-        assert_eq!(t.tick(1080), Tick::Remaining(3599));
-        assert_eq!(t.tick(3_600_079), Tick::Remaining(1));
-        assert_eq!(t.tick(3_600_250), Tick::Elapsed);
-        assert_eq!(t.tick(3_600_500), Tick::Idle);
-    }
-
-    #[test]
-    fn cancel_and_restart() {
-        let mut t = Timer::default();
-        assert!(!t.start(0, 0));
-        assert!(t.start(2, 30));
-        t.cancel();
-        assert_eq!(t.tick(30_002), Tick::Idle);
-        assert!(t.start(40_000, 1));
-        assert_eq!(t.tick(41_000), Tick::Elapsed);
     }
 }

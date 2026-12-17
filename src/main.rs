@@ -1,6 +1,5 @@
 #![windows_subsystem = "windows"]
-
-use staylit::{Outcome, PRESETS, Request, Tick, Timer, clock, seconds};
+use staylit::{Action, Backend, Countdown, Failure, PRESETS, Request, clock, seconds};
 use std::{
     cell::{Cell, RefCell},
     ptr::{null, null_mut},
@@ -9,32 +8,46 @@ use windows_sys::{
     Win32::{
         Foundation::*,
         Graphics::Gdi::*,
-        System::{
-            LibraryLoader::GetModuleHandleW, Power::*, SystemInformation::GetTickCount64,
-            Threading::CreateMutexW,
-        },
+        System::{LibraryLoader::GetModuleHandleW, Power::*, Threading::CreateMutexW},
         UI::{
-            Controls::*, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::EnableWindow,
+            Controls::*,
+            HiDpi::GetDpiForWindow,
+            Input::KeyboardAndMouse::{EnableWindow, GetFocus},
             WindowsAndMessaging::*,
         },
     },
     core::w,
 };
+mod dialogs;
+mod editor;
 mod events;
-mod lock;
 mod paint;
+mod platform;
+mod preferences;
 mod tray;
+use platform::{Windows, now};
+use preferences::Prefs;
+const LOCK: usize = 0;
+const POWER: usize = 1;
 const BUTTONS: [i32; 6] = [110, 111, 112, 113, 121, 122];
-const PARTS: [i32; 3] = [131, 133, 135];
+const LOCK_PRESETS: [u32; 4] = [300, 900, 1800, 3600];
+const PARTS: [[i32; 3]; 2] = [[152, 153, 154], [131, 133, 135]];
+const INPUTS: [i32; 7] = [152, 153, 154, 131, 133, 135, 116];
 const TBM_GETPOS: u32 = WM_USER;
+const RESTART: u32 = WM_APP + 43;
 
 thread_local! {
-    static EXTERNAL:Cell<bool>=const{Cell::new(false)};
-    static LAST:Cell<Option<events::Event>>=const{Cell::new(None)};
-    static SYNC:Cell<bool>=const{Cell::new(false)};
-    static TIMER: RefCell<Timer> = RefCell::default();
-    static ON: Cell<bool> = const { Cell::new(false) };
-    static FONTS: RefCell<Vec<HFONT>> = const { RefCell::new(Vec::new()) };
+    static PREF:Cell<Prefs>=Cell::new(Prefs::default());
+    static TIMERS:Cell<[Countdown;2]>=Cell::new([Countdown::new(Action::Lock),Countdown::new(Action::Shutdown)]);
+    static WARN:Cell<[u32;2]>=const{Cell::new([0,0])};
+    static LAST:Cell<events::Watch>=Cell::default();
+    static SYNC:Cell<bool>=const{Cell::new(true)};
+    static DIRTY:Cell<[bool;2]>=const{Cell::new([false;2])};
+    static SAVE_AT:Cell<u64>=const{Cell::new(0)};
+    static PROTECTED:Cell<bool>=const{Cell::new(false)};
+    static POWER_FLAGS:Cell<Option<(bool,bool)>>=const{Cell::new(None)};
+    static STATUS:Cell<&'static str>=const{Cell::new("Ready")};
+    static FONTS:RefCell<Vec<HFONT>>=const{RefCell::new(Vec::new())};
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -42,15 +55,32 @@ fn wide(s: &str) -> Vec<u16> {
 }
 fn text(h: HWND, id: i32) -> String {
     unsafe {
-        let mut buf = [0; 128];
-        let n = GetDlgItemTextW(h, id, buf.as_mut_ptr(), 128);
+        let mut buf = [0; 256];
+        let n = GetDlgItemTextW(h, id, buf.as_mut_ptr(), buf.len() as i32);
         String::from_utf16_lossy(&buf[..n as usize])
     }
 }
-fn set(h: HWND, id: i32, s: &str) {
+fn invalidate(h: HWND, id: i32) {
     unsafe {
-        if text(h, id) != s {
+        let control = GetDlgItem(h, id);
+        if !control.is_null() {
+            InvalidateRect(control, null(), 0);
+        }
+    }
+}
+fn set(h: HWND, id: i32, s: &str) {
+    if text(h, id) != s {
+        unsafe {
             SetDlgItemTextW(h, id, wide(s).as_ptr());
+        }
+        invalidate(h, id);
+    }
+}
+fn enabled(h: HWND, id: i32, on: bool) {
+    unsafe {
+        let child = GetDlgItem(h, id);
+        if !child.is_null() {
+            EnableWindow(child, on as i32);
         }
     }
 }
@@ -59,264 +89,267 @@ fn error(h: HWND, s: &str) {
         MessageBoxW(h, wide(s).as_ptr(), w!("StayLit"), MB_ICONERROR);
     }
 }
-
-#[cfg(debug_assertions)]
-fn execute(_: Request) -> Result<Outcome, String> {
-    Ok(Outcome::Done)
-}
-
-#[cfg(not(debug_assertions))]
-fn execute(r: Request) -> Result<Outcome, String> {
-    use std::{
-        ffi::OsString,
-        os::windows::{ffi::OsStringExt, process::CommandExt},
-        path::PathBuf,
-        process::Command,
-    };
-    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-    let mut dir = [0u16; 1024];
-    let len = unsafe { GetSystemDirectoryW(dir.as_mut_ptr(), 1024) } as usize;
-    if len == 0 || len >= dir.len() {
-        return Err("Could not locate the Windows system directory.".into());
-    }
-    let system = PathBuf::from(OsString::from_wide(&dir[..len]));
-    let output = Command::new(system.join("shutdown.exe"))
-        .current_dir(system)
-        .args(r.args())
-        .creation_flags(0x08000000)
-        .output()
-        .map_err(|e| e.to_string())?;
-    match output.status.code() {
-        Some(0) => Ok(Outcome::Done),
-        Some(1116) if r == Request::Abort => Ok(Outcome::NothingPending),
-        Some(1190 | 1115) => Err(
-            "Windows already has a shutdown pending. Cancel it before starting another timer."
-                .into(),
-        ),
-        _ => Err(format!(
-            "Windows could not complete the request ({}).\n{}{}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr),
-            String::from_utf8_lossy(&output.stdout)
-        )),
+fn change(f: impl FnOnce(&mut Prefs)) {
+    let mut p = PREF.get();
+    f(&mut p);
+    if p != PREF.get() {
+        PREF.set(p);
+        SAVE_AT.set(now() + 450);
     }
 }
-
-fn running() -> bool {
-    EXTERNAL.get() || TIMER.with_borrow(|t| t.running())
-}
-
-// Compare event identities so our own request keeps its precise local countdown.
-fn refresh(h: HWND) {
-    let Some(event) = events::latest() else {
-        return;
-    };
-    observe(h, event);
-}
-fn observe(h: HWND, event: events::Event) {
-    let previous = LAST.replace(Some(event));
-    if previous == Some(event) {
-        return;
-    }
-    if event.pending
-        && TIMER.with_borrow(|timer| timer.running())
-        && previous.is_none_or(|last| !last.pending)
+fn flush(h: HWND) {
+    if SAVE_AT.replace(0) > 0
+        && let Err(e) = PREF.get().save()
     {
-        // The local scheduling command can finish just before its event is published.
-        return;
+        error(h, &format!("Could not save preferences. {}", e));
     }
-    if !event.pending && !running() {
-        return;
-    }
-    TIMER.with_borrow_mut(|t| t.cancel());
-    unsafe {
-        KillTimer(h, 1);
-    }
-    EXTERNAL.set(event.pending);
-    if event.pending {
-        set(h, 106, "Windows");
-        set(h, 107, "Pending");
-        set(h, 116, "");
-        set(h, 117, "Replace timer");
-        set(h, 120, "Windows did not report the remaining time.");
-    } else {
-        set(h, 106, "Cancelled");
-        set(h, 117, "Start timer");
-        set(h, 120, "Minimize or close to send StayLit to the tray.");
-        edit(h);
-    }
-    power(h, ON.get());
 }
-fn power(h: HWND, on: bool) {
-    let active = running() || lock::active();
-    let state = ES_CONTINUOUS
-        | if on {
-            ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
-        } else if active {
-            ES_SYSTEM_REQUIRED
-        } else {
-            0
-        };
-    if unsafe { SetThreadExecutionState(state) } == 0 {
-        error(h, "Windows could not change the sleep setting.");
-        return;
+fn timer(index: usize) -> Countdown {
+    TIMERS.get()[index]
+}
+fn save_timer(index: usize, t: Countdown) {
+    let mut pair = TIMERS.get();
+    pair[index] = t;
+    TIMERS.set(pair);
+}
+fn dirty(i: usize, value: bool) {
+    let mut d = DIRTY.get();
+    d[i] = value;
+    DIRTY.set(d);
+}
+fn power(h: HWND) {
+    let p = PREF.get();
+    let charge = platform::battery();
+    let guarded = p.protected(charge);
+    PROTECTED.set(guarded);
+    let keep = p.keep && !guarded;
+    let awake = !guarded && TIMERS.get().iter().any(|t| t.active());
+    let flags = (keep, awake);
+    if POWER_FLAGS.get() != Some(flags) {
+        if !platform::request(keep, awake) {
+            set(h, 102, "Windows declined the wake request.");
+            return;
+        }
+        POWER_FLAGS.set(Some(flags));
     }
-    ON.set(on);
-    set(h, 103, if on { "On" } else { "Off" });
+    set(h, 103, if keep { "On" } else { "Off" });
     set(
         h,
         102,
-        if on {
+        if guarded {
+            "Low battery. Wake requests suspended."
+        } else if keep {
             "Display and PC stay awake."
-        } else if active {
+        } else if awake {
             "PC stays awake. Display can sleep."
         } else {
             "Windows sleep settings apply."
         },
     );
-    unsafe {
-        InvalidateRect(GetDlgItem(h, 103), null(), 1);
-    }
+    invalidate(h, 103);
 }
-fn tick(h: HWND) {
-    match TIMER.with_borrow_mut(|t| t.tick(unsafe { GetTickCount64() })) {
-        Tick::Remaining(s) => set(h, 107, &clock(s)),
-        Tick::Elapsed => {
-            unsafe {
-                KillTimer(h, 1);
-            }
-            set(h, 106, "Time elapsed");
-            set(h, 117, "Start timer");
-            power(h, ON.get());
-            edit(h);
-        }
-        Tick::Idle => {}
-    }
-}
-fn sync(h: HWND, source: i32) {
-    if SYNC.replace(true) {
+fn toggle_keep(h: HWND) {
+    if PROTECTED.get() {
+        dialogs::settings(h);
         return;
     }
-    if source == 116 {
-        let total = seconds(&text(h, 116)).unwrap_or(0);
-        for (id, n) in PARTS
-            .into_iter()
-            .zip([total / 3600, total / 60 % 60, total % 60])
-        {
-            set(h, id, &n.to_string());
-        }
+    change(|p| p.keep = !p.keep);
+    power(h);
+    tray::update(h);
+}
+
+fn refresh(h: HWND) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let Some(e) = events::latest() else {
+        return;
+    };
+    let mut watch = LAST.get();
+    let mut t = timer(POWER);
+    let changed = watch.observe(e, t.key(), now());
+    LAST.set(watch);
+    if !changed {
+        return;
+    }
+    if e.pending {
+        t.mark_external();
+        STATUS.set("Pending");
+    } else if t.system() {
+        t.clear();
+        STATUS.set("Cancelled");
     } else {
-        let total = staylit::duration(PARTS.map(|i| text(h, i)));
-        set(h, 116, &total.map(|v| v.to_string()).unwrap_or_default());
+        return;
     }
-    SYNC.set(false);
-    edit(h);
+    save_timer(POWER, t);
+    reset_warning(POWER);
+    update(h);
 }
-fn edit(h: HWND) {
-    unsafe {
-        let value = seconds(&text(h, 116));
-        if !running() {
-            set(
-                h,
-                107,
-                &value.map(clock).unwrap_or_else(|| "--:--:--".into()),
-            );
-        }
-        if let Some(s) = value {
-            SendDlgItemMessageW(
-                h,
-                114,
-                TBM_SETPOS,
-                1,
-                ((s + 30) / 60).clamp(1, staylit::SLIDER_MINUTES) as isize,
-            );
-        }
-        EnableWindow(GetDlgItem(h, 117), value.is_some() as i32);
-        for id in BUTTONS {
-            InvalidateRect(GetDlgItem(h, id), null(), 0);
-        }
-    }
+fn reset_warning(i: usize) {
+    dialogs::dismiss(i);
+    let mut thresholds = WARN.get();
+    let t = timer(i);
+    let s = t.remaining(now()).unwrap_or(0);
+    thresholds[i] = if t.active() && s >= 5 {
+        (s / 2).min(60)
+    } else {
+        0
+    };
+    WARN.set(thresholds);
 }
-fn action(h: HWND, cancel: bool) {
-    unsafe {
-        if !cancel && EXTERNAL.get() {
-            if seconds(&text(h, 116)).is_none() {
-                return;
-            }
-            if let Err(msg) = execute(Request::Abort) {
-                error(h, &msg);
-                return;
-            }
-            EXTERNAL.set(false);
-        }
-        let result = if cancel {
-            TIMER.with_borrow_mut(|t| t.abort(execute)).map(|o| {
-                if o == Outcome::Done {
-                    "Cancelled"
-                } else {
-                    "None pending"
-                }
-            })
-        } else {
-            let Some(s) = seconds(&text(h, 116)) else {
+#[derive(Clone, Copy)]
+enum Operation {
+    Start,
+    Pause,
+    Cancel,
+    Snooze,
+}
+fn operate(h: HWND, i: usize, op: Operation) {
+    let old = timer(i);
+    let mut t = old;
+    let action = if i == LOCK {
+        Action::Lock
+    } else {
+        PREF.get().action
+    };
+    let result = match op {
+        Operation::Start => {
+            let Some(s) = editor::duration(h, i) else {
+                error(h, "Enter a valid time first.");
                 return;
             };
-            TIMER
-                .with_borrow_mut(|t| t.apply(GetTickCount64(), s, execute))
-                .map(|_| "Time left")
-        };
-        if result.is_ok() {
-            EXTERNAL.set(false);
-        } else if EXTERNAL.get() {
-            if let Err(msg) = result {
-                error(h, &msg);
+            if !platform::supported(action) {
+                error(
+                    h,
+                    "That power action is unavailable on this PC. Choose another action.",
+                );
+                return;
             }
-            return;
+            t.apply(&mut Windows, action, s)
         }
-        if result.is_ok()
-            && !cfg!(debug_assertions)
-            && let Some(event) = events::latest()
-        {
-            LAST.set(Some(event));
-        }
-        let active = running();
-        if active {
-            SetTimer(h, 1, 250, None);
-            tick(h);
-        } else {
-            KillTimer(h, 1);
-            edit(h);
-        }
-        set(
-            h,
-            117,
-            if active {
-                "Apply changes"
+        Operation::Pause => t.pause_or_resume(&mut Windows),
+        Operation::Cancel => t.cancel(&mut Windows, i == POWER && (!t.busy() || t.external())),
+        Operation::Snooze => t.snooze(&mut Windows),
+    };
+    if old != t || result.is_ok() {
+        save_timer(i, t);
+        if i == POWER {
+            STATUS.set(if result.is_err() {
+                "Check timer"
+            } else if t.busy() {
+                "Running"
             } else {
-                "Start timer"
-            },
-        );
-        set(
+                "Cancelled"
+            });
+            let mut watch = LAST.get();
+            watch.expect(t.key(), now());
+            if !cfg!(debug_assertions) && !t.system() {
+                watch.last = events::latest();
+            }
+            LAST.set(watch);
+        }
+        if result.is_ok() && matches!(op, Operation::Start | Operation::Cancel) {
+            dirty(i, false);
+        }
+        reset_warning(i);
+        update(h);
+    }
+    if let Err(reason) = result {
+        error(h, &reason);
+    }
+}
+fn cancel_all(h: HWND, exit: bool) {
+    let mut t = timer(POWER);
+    if let Err(reason) = t.cancel(&mut Windows, true) {
+        tray::restore(h);
+        error(
             h,
-            120,
-            if active {
-                "Apply changes restarts the countdown."
-            } else {
-                "Minimize or close to send StayLit to the tray."
-            },
+            &format!(
+                "StayLit is still running. Windows could not confirm cancellation.\n\n{reason}"
+            ),
         );
-        power(h, ON.get());
-        match result {
-            Ok(label) => set(h, 106, label),
-            Err(msg) => {
-                set(h, 106, if active { "Time left" } else { "Check timer" });
-                error(h, &msg);
+        return;
+    }
+    save_timer(POWER, t);
+    save_timer(LOCK, Countdown::new(Action::Lock));
+    for i in [LOCK, POWER] {
+        reset_warning(i);
+        dirty(i, false);
+    }
+    STATUS.set("Cancelled");
+    if exit {
+        unsafe {
+            EndDialog(h, 0);
+        }
+    } else {
+        change(|p| p.keep = false);
+        update(h);
+    }
+}
+fn update(h: HWND) {
+    power(h);
+    editor::render(h);
+    tray::update(h);
+}
+fn tick(h: HWND) {
+    let n = now();
+    if SAVE_AT.get() != 0 && SAVE_AT.get() <= n {
+        flush(h);
+    }
+    for i in [LOCK, POWER] {
+        let mut t = timer(i);
+        if let Some(action) = t.elapsed(n) {
+            save_timer(i, t);
+            reset_warning(i);
+            if i == POWER {
+                STATUS.set("Time elapsed");
+            }
+            update(h);
+            if let Err(reason) = platform::finish(action) {
+                error(h, &format!("{} could not run.\n{reason}", action.name()));
+            }
+        } else if let Some(left) = t.remaining(n) {
+            let mut warn = WARN.get();
+            if warn[i] > 0 && left <= warn[i] {
+                warn[i] = 0;
+                WARN.set(warn);
+                if PREF.get().notify {
+                    dialogs::warn(h, i);
+                }
+            }
+        }
+    }
+    editor::countdowns(h);
+    dialogs::countdowns();
+}
+fn clicked(h: HWND, id: i32) {
+    match id {
+        103 => toggle_keep(h),
+        160 => dialogs::theme_menu(h),
+        161 => dialogs::settings(h),
+        105 => dialogs::action_menu(h),
+        120 => cancel_all(h, false),
+        143 => operate(h, LOCK, Operation::Start),
+        148 => operate(h, LOCK, Operation::Pause),
+        149 => operate(h, LOCK, Operation::Cancel),
+        117 => operate(h, POWER, Operation::Start),
+        125 => operate(h, POWER, Operation::Pause),
+        118 => operate(h, POWER, Operation::Cancel),
+        150 | 151 => editor::mode(h, LOCK, id == 151),
+        162 | 163 => editor::mode(h, POWER, id == 163),
+        144..=147 => editor::preset(h, LOCK, LOCK_PRESETS[(id - 144) as usize]),
+        _ => {
+            if let Some(j) = BUTTONS.iter().position(|&b| b == id) {
+                editor::preset(h, POWER, PRESETS[j]);
             }
         }
     }
 }
 unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     unsafe {
+        if let Some(result) = paint::message(h, msg, wp, lp) {
+            return result;
+        }
         match msg {
             WM_INITDIALOG => {
                 if cfg!(debug_assertions) {
@@ -324,87 +357,55 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
                 }
                 let icon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
                 SendMessageW(h, WM_SETICON, ICON_BIG as usize, icon as isize);
-                paint::fonts(h);
-                paint::center_inputs(h);
-                lock::init(h);
+                PREF.set(Prefs::load());
+                paint::init(h);
+                editor::init(h);
                 tray::add(h);
-                SendDlgItemMessageW(
-                    h,
-                    114,
-                    TBM_SETRANGE,
-                    1,
-                    1 | ((staylit::SLIDER_MINUTES as isize) << 16),
-                );
-                SendDlgItemMessageW(h, 116, EM_SETLIMITTEXT, 9, 0);
-                for id in PARTS {
-                    SendDlgItemMessageW(h, id, EM_SETLIMITTEXT, 5, 0);
-                }
-                SendDlgItemMessageW(h, 114, TBM_SETPAGESIZE, 0, 60);
-                set(h, 116, "3600");
-                power(h, true);
-                if !cfg!(debug_assertions) {
-                    refresh(h);
-                    SetTimer(h, 2, 3000, None);
-                } else if std::env::var_os("STAYLIT_SIMULATE_PENDING").is_some() {
-                    observe(
-                        h,
-                        events::Event {
-                            record: 1,
-                            pending: true,
-                        },
-                    );
+                refresh(h);
+                update(h);
+                SetTimer(h, 1, 250, None);
+                SetTimer(h, 2, 3000, None);
+                SetTimer(h, 3, 1000, None);
+            }
+            WM_TIMER if wp == 1 => tick(h),
+            WM_TIMER if wp == 2 => {
+                refresh(h);
+                power(h);
+            }
+            WM_TIMER if wp == 3 => tray::update(h),
+            WM_POWERBROADCAST => power(h),
+            WM_SETTINGCHANGE | WM_THEMECHANGED => {
+                if PREF.get().theme == 0 {
+                    paint::theme(h);
                 }
             }
-            WM_PAINT => paint::fields(h),
-            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => {
-                let dc = wp as HDC;
-                SetBkColor(dc, paint::WHITE);
-                SetTextColor(
-                    dc,
-                    match GetDlgCtrlID(lp as HWND) {
-                        101 | 105 | 131 | 133 | 135 | 116 => paint::INK,
-                        106 | 107 => paint::TEAL,
-                        _ => paint::MUTED,
-                    },
-                );
-                return GetStockObject(WHITE_BRUSH) as isize;
-            }
-            WM_DRAWITEM => paint::button(h, &*(lp as *const DRAWITEMSTRUCT)),
-            WM_HSCROLL if lp as HWND == GetDlgItem(h, 141) => lock::slide(h),
-            WM_HSCROLL => {
-                let min = SendDlgItemMessageW(h, 114, TBM_GETPOS, 0, 0);
-                set(h, 116, &(min * 60).to_string());
-            }
+            WM_HSCROLL if !SYNC.get() => editor::slide(h, lp as HWND),
             WM_COMMAND => match ((wp & 65535) as i32, (wp >> 16) as u32) {
-                (143, BN_CLICKED) => lock::toggle(h),
-                (103, BN_CLICKED) => power(h, !ON.get()),
-                (id, BN_CLICKED) if BUTTONS.contains(&id) => {
-                    if let Some(index) = BUTTONS.iter().position(|&n| n == id) {
-                        set(h, 116, &PRESETS[index].to_string());
-                    }
-                }
-                (id @ (116 | 131 | 133 | 135), EN_CHANGE) => sync(h, id),
-                (id @ (116 | 131 | 133 | 135), EN_SETFOCUS | EN_KILLFOCUS) => {
+                (IDCANCEL, _) => tray::hide(h),
+                (id, BN_CLICKED) => clicked(h, id),
+                (id, EN_CHANGE) if INPUTS.contains(&id) && !SYNC.get() => editor::edited(h, id),
+                (id, EN_SETFOCUS | EN_KILLFOCUS) if INPUTS.contains(&id) => {
                     InvalidateRect(h, null(), 0);
                     if wp >> 16 == EN_SETFOCUS as usize {
                         PostMessageW(GetDlgItem(h, id), EM_SETSEL, 0, -1);
                     }
                 }
-                (117, BN_CLICKED) => action(h, false),
-                (118, BN_CLICKED) => action(h, true),
-                (IDCANCEL, _) => {
-                    SendMessageW(h, WM_CLOSE, 0, 0);
-                }
                 _ => return 0,
             },
-            WM_TIMER if wp == 2 => refresh(h),
-            WM_TIMER if wp == 3 => lock::tick(h),
-            WM_TIMER => tick(h),
             WM_CLOSE => tray::hide(h),
             WM_SYSCOMMAND if (wp as u32 & 0xfff0) == SC_MINIMIZE => tray::hide(h),
             WM_SIZE if wp == SIZE_MINIMIZED as usize => tray::hide(h),
+            #[cfg(debug_assertions)]
+            x if x == WM_APP + 55 => tray::simulate(h, wp as i32),
             tray::CALLBACK => tray::callback(h, lp as u32),
-            WM_DESTROY => tray::remove(h),
+            RESTART => dialogs::restart(h),
+            WM_DESTROY => {
+                for i in [LOCK, POWER] {
+                    dialogs::dismiss(i);
+                }
+                tray::remove(h);
+                flush(h);
+            }
             _ if tray::recreated(msg) => {
                 if !tray::add(h) {
                     tray::restore(h);
@@ -415,6 +416,7 @@ unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isi
         1
     }
 }
+
 fn main() {
     unsafe {
         let Some(_graphics) = paint::Engine::start() else {
@@ -422,16 +424,27 @@ fn main() {
             return;
         };
         let name = if cfg!(debug_assertions) {
-            w!("Local\\StayLit.Simulation")
+            w!("Local\\StayLit.Simulation2")
         } else {
             w!("Local\\StayLit.Desktop")
         };
-        let lock = CreateMutexW(null(), 0, name);
-        if lock.is_null() {
-            error(null_mut(), "Could not start StayLit.");
-            return;
-        }
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        let restarting = std::env::args().nth(1).as_deref() == Some("--restart-elevated");
+        let mut retries = if restarting { 120 } else { 0 };
+        let lock = loop {
+            let handle = CreateMutexW(null(), 0, name);
+            if handle.is_null() {
+                error(null_mut(), "Could not start StayLit.");
+                return;
+            }
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                break handle;
+            }
+            CloseHandle(handle);
+            if retries > 0 {
+                retries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                continue;
+            }
             let h = FindWindowW(
                 w!("#32770"),
                 if cfg!(debug_assertions) {
@@ -441,12 +454,10 @@ fn main() {
                 },
             );
             if !h.is_null() {
-                ShowWindow(h, SW_RESTORE);
-                SetForegroundWindow(h);
+                tray::restore(h);
             }
-            CloseHandle(lock);
             return;
-        }
+        };
         InitCommonControlsEx(&INITCOMMONCONTROLSEX {
             dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
             dwICC: ICC_BAR_CLASSES,
@@ -461,7 +472,7 @@ fn main() {
         if result == -1 {
             error(null_mut(), &std::io::Error::last_os_error().to_string());
         }
-        SetThreadExecutionState(ES_CONTINUOUS);
+        platform::request(false, false);
         FONTS.with_borrow_mut(|v| {
             for f in v.drain(..) {
                 DeleteObject(f);
