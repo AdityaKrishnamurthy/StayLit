@@ -1,6 +1,6 @@
 # StayLit 2.0
 
-Use `builds\StayLit-2.0.exe` on 64-bit Windows. This standalone executable needs no installer, shortcuts or background service. Keep just one version running. Opening a second copy restores the existing window.
+Use `builds\StayLit-2.0.exe` on 64-bit Windows. This standalone executable needs no installer, shortcuts or background service. The interface uses Inter when installed and falls back to Segoe UI. Keep just one version running. Opening a second copy restores the existing window.
 
 ## Quick start
 

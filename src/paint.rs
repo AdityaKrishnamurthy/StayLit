@@ -2,6 +2,7 @@ use super::*;
 use windows_sys::Win32::Graphics::Dwm::*;
 use windows_sys::Win32::Graphics::GdiPlus as gp;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 
 #[derive(Clone, Copy)]
 struct Colors {
@@ -56,6 +57,18 @@ thread_local! {
 fn px(h: HWND, n: i32) -> i32 {
     (n * unsafe { GetDpiForWindow(h) } as i32 * SCALE.get() + 4800) / 9600
 }
+fn uses_inter(h: HWND, f: HFONT) -> bool {
+    unsafe {
+        let dc = GetDC(h);
+        let old = SelectObject(dc, f);
+        let mut family = [0u16; 64];
+        GetTextFaceW(dc, family.len() as i32, family.as_mut_ptr());
+        SelectObject(dc, old);
+        ReleaseDC(h, dc);
+        String::from_utf16_lossy(&family).starts_with("Inter")
+    }
+}
+
 fn font(h: HWND, pt: i32, weight: i32) -> HFONT {
     let size = (pt * unsafe { GetDpiForWindow(h) } as i32 * SCALE.get() + 3600) / 7200;
     if let Some((_, _, f)) =
@@ -64,11 +77,12 @@ fn font(h: HWND, pt: i32, weight: i32) -> HFONT {
         return f;
     }
     let face = match weight {
-        600 => w!("Segoe UI Semibold"),
+        600 => w!("Inter SemiBold"),
+        500 => w!("Inter Medium"),
         0 => w!("Segoe MDL2 Assets"),
-        _ => w!("Segoe UI"),
+        _ => w!("Inter"),
     };
-    let f = unsafe {
+    let make = |face| unsafe {
         CreateFontW(
             -size,
             0,
@@ -86,16 +100,40 @@ fn font(h: HWND, pt: i32, weight: i32) -> HFONT {
             face,
         )
     };
+    let mut f = make(face);
+    if weight != 0 && !uses_inter(h, f) {
+        unsafe {
+            DeleteObject(f);
+        }
+        f = make(if weight >= 600 {
+            w!("Segoe UI Semibold")
+        } else {
+            w!("Segoe UI")
+        });
+    }
     CACHE.with_borrow_mut(|c| c.push((size, weight, f)));
     FONTS.with_borrow_mut(|v| v.push(f));
     f
 }
 fn typeface(h: HWND, id: i32) -> HFONT {
     let (pt, weight) = match id {
-        107 => (27, 600),
+        107 => (28, 600),
         101 | 140 | 201 | 205 | 210 => (12, 600),
         160 | 161 => (13, 0),
-        143 => (10, 600),
+        143
+        | 148
+        | 149
+        | 125
+        | 118
+        | 120
+        | 110..=113
+        | 121
+        | 122
+        | 144..=147
+        | 150
+        | 151
+        | 162
+        | 163 => (10, 500),
         105 | 142 | 117 | 301 | 131 | 133 | 135 | 116 => (11, 600),
         102 | 108 | 115 | 119 | 123 | 124 | 130 | 132 | 134 | 155..=157 | 207 | 212 | 215 => {
             (10, 400)
@@ -176,6 +214,9 @@ pub fn init(h: HWND) {
             let c = GetDlgItem(h, id);
             if !c.is_null() {
                 SendMessageW(c, WM_SETFONT, typeface(h, id) as usize, 0);
+                if matches!(id, 114 | 141 | 208) {
+                    SetWindowSubclass(c, Some(slider_proc), 1, 0);
+                }
             }
         }
         if main {
@@ -456,9 +497,57 @@ fn fields(h: HWND) {
         EndPaint(h, &ps);
     }
 }
-fn track(h: HWND, d: &NMCUSTOMDRAW) {
+// Windows invalidates the native thumb bounds during dragging. Our round
+// thumb extends outside that rectangle, so repaint the entire small control.
+unsafe extern "system" fn slider_proc(
+    child: HWND,
+    msg: u32,
+    wp: usize,
+    lp: isize,
+    id: usize,
+    _: usize,
+) -> isize {
     unsafe {
-        let child = d.hdr.hwndFrom;
+        match msg {
+            WM_PAINT if wp == 0 => {
+                InvalidateRect(child, null(), 0);
+                let mut ps = PAINTSTRUCT::default();
+                let dc = BeginPaint(child, &mut ps);
+                track(child, dc);
+                EndPaint(child, &ps);
+                return 0;
+            }
+            WM_PRINTCLIENT | WM_PAINT if wp != 0 => {
+                track(child, wp as HDC);
+                return 0;
+            }
+            WM_ERASEBKGND => return 1,
+            WM_NCDESTROY => {
+                RemoveWindowSubclass(child, Some(slider_proc), id);
+            }
+            _ => {}
+        }
+        let result = DefSubclassProc(child, msg, wp, lp);
+        if matches!(
+            msg,
+            TBM_SETPOS
+                | WM_MOUSEMOVE
+                | WM_LBUTTONUP
+                | WM_SETFOCUS
+                | WM_KILLFOCUS
+                | WM_KEYDOWN
+                | WM_ENABLE
+        ) && (msg != WM_MOUSEMOVE || wp & 1 != 0)
+        {
+            InvalidateRect(child, null(), 0);
+        }
+        result
+    }
+}
+
+fn track(child: HWND, target: HDC) {
+    unsafe {
+        let h = GetParent(child);
         let mut thumb = RECT::default();
         SendMessageW(
             child,
@@ -469,7 +558,18 @@ fn track(h: HWND, d: &NMCUSTOMDRAW) {
         let mut rect = RECT::default();
         GetClientRect(child, &mut rect);
         let c = colors();
-        let dc = d.hdc;
+        if rect.right <= 0 || rect.bottom <= 0 {
+            return;
+        }
+        let buffer = CreateCompatibleDC(target);
+        let image = CreateCompatibleBitmap(target, rect.right, rect.bottom);
+        let buffered = !buffer.is_null() && !image.is_null();
+        let dc = if buffered { buffer } else { target };
+        let previous = if buffered {
+            SelectObject(dc, image)
+        } else {
+            null_mut()
+        };
         fill(dc, &rect, c.paper);
         let mid = rect.bottom / 2;
         let rad = px(h, 7).min(mid - 1).max(2);
@@ -499,8 +599,33 @@ fn track(h: HWND, d: &NMCUSTOMDRAW) {
         rounded(dc, dot, accent, 2 * rad);
         InflateRect(&mut dot, -px(h, 4), -px(h, 4));
         rounded(dc, dot, c.paper, 2 * rad);
-        if GetFocus() == child {
-            DrawFocusRect(dc, &rect);
+        // Mouse input has no dotted focus frame. Keyboard focus gets a ring.
+        if GetFocus() == child
+            && SendMessageW(child, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS as isize == 0
+        {
+            let extra = px(h, 2).max(1);
+            let radius = (rad + extra).min(mid);
+            let mut focus = RECT {
+                left: x - radius,
+                right: x + radius,
+                top: mid - radius,
+                bottom: mid + radius,
+            };
+            rounded(dc, focus, c.ink, 2 * radius);
+            InflateRect(&mut focus, -extra, -extra);
+            rounded(dc, focus, c.paper, 2 * radius);
+            InflateRect(&mut focus, -extra, -extra);
+            rounded(dc, focus, accent, 2 * radius);
+        }
+        if buffered {
+            BitBlt(target, 0, 0, rect.right, rect.bottom, dc, 0, 0, SRCCOPY);
+            SelectObject(dc, previous);
+        }
+        if !image.is_null() {
+            DeleteObject(image);
+        }
+        if !buffer.is_null() {
+            DeleteDC(buffer);
         }
     }
 }
@@ -517,14 +642,6 @@ pub fn message(h: HWND, msg: u32, wp: usize, lp: isize) -> Option<isize> {
                 return Some(GetStockObject(DC_BRUSH) as isize);
             }
             WM_DRAWITEM if wp != 0 => button(h, &*(lp as *const DRAWITEMSTRUCT)),
-            WM_NOTIFY if lp != 0 && (*(lp as *const NMHDR)).code == NM_CUSTOMDRAW => {
-                let d = &*(lp as *const NMCUSTOMDRAW);
-                if d.dwDrawStage != CDDS_PREPAINT || !matches!(d.hdr.idFrom, 114 | 141 | 208) {
-                    return None;
-                }
-                track(h, d);
-                SetWindowLongPtrW(h, DWLP_MSGRESULT as i32, CDRF_SKIPDEFAULT as isize);
-            }
             _ => return None,
         }
         Some(1)

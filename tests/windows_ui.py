@@ -60,6 +60,29 @@ def slide(i, value, parent=None):
     g.SendMessage(item(i, parent), 1029, 1, value)
     g.SendMessage(parent or h, 276, 0, item(i, parent))
 
+def drag(i, parent=None):
+    """Drag the native thumb both ways and verify its reported position changes."""
+    slider = item(i, parent)
+    old = g.SendMessage(slider, 1024, 0, 0)
+    width, height = g.GetClientRect(slider)[2:]
+    margin = round(height * 0.4)
+    end = {141: 152, 114: 1440, 208: 100}[i]
+    start = round(margin + (width - 2 * margin) * (old - 1) / (end - 1))
+    y = height // 2
+    g.SendMessage(slider, 0x201, 1, start | y << 16)
+    for target in (width - 26, 30, width // 2):
+        step = 6 if target >= start else -6
+        for x in range(start, target, step):
+            g.SendMessage(slider, 0x200, 1, x | y << 16)
+            g.UpdateWindow(slider)
+        g.SendMessage(slider, 0x200, 1, target | y << 16)
+        value = g.SendMessage(slider, 1024, 0, 0)
+        expected = (target - margin) / (width - 2 * margin)
+        assert abs((value - 1) / (end - 1) - expected) < 0.06, (i, target, value, width)
+        start = target
+    g.SendMessage(slider, 0x202, 0, start | y << 16)
+    slide(i, old, parent)
+
 def shot(x, name):
     folder = os.getenv('STAYLIT_QA_OUTPUT')
     if not folder:
@@ -107,6 +130,7 @@ try:
     post(161)
     settings = find('StayLit settings')
     click(203, settings)
+    drag(208, settings)
     slide(208, 35, settings)
     assert label(209, settings) == '35%'
     assert label(103) == 'Off' and 'battery' in label(102).lower(), label(102)
@@ -120,6 +144,9 @@ try:
     click(211, settings)
     shot(settings, 'options')
     click(216, settings)
+    drag(114)
+    drag(141)
+    print('Lock, power and battery sliders dragged in both directions')
     shot(h, 'day')
     print('Settings, theme, notifications and battery cutoff passed')
     click(111)
@@ -134,8 +161,10 @@ try:
     click(125)
     assert label(125) == 'Resume'
     frozen = label(107)
-    time.sleep(1.12)
-    assert label(107) == frozen and label(142) == '00:29:59'
+    deadline = time.monotonic() + 2
+    while label(142) == '00:30:00' and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert label(107) == frozen and label(142) == '00:29:59', (label(107), label(142))
     click(125)
     click(148)
     assert label(148) == 'Resume'
