@@ -6,7 +6,7 @@
 
 Windows x64 · Built with Rust · Single portable EXE
 
-[Get started](#get-started) &nbsp;·&nbsp; [Timer controls](#timer-controls) &nbsp;·&nbsp; [System tray](#system-tray) &nbsp;·&nbsp; [Build from source](#build-from-source)
+[Download StayLit](https://github.com/AdityaKrishnamurthy/StayLit/releases/latest/download/StayLit.exe) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Timer controls](#timer-controls) &nbsp;·&nbsp; [System tray](#system-tray) &nbsp;·&nbsp; [Build from source](#build-from-source)
 
 </div>
 
@@ -18,7 +18,7 @@ Windows x64 · Built with Rust · Single portable EXE
 
 ## Get started
 
-Already have the EXE? Double-click **StayLit.exe** or **StayLit-2.0.exe**. No installation or administrator prompt is needed for normal use. If you cloned this repository or downloaded its ZIP, [build the EXE first](#build-from-source).
+Download [StayLit.exe](https://github.com/AdityaKrishnamurthy/StayLit/releases/latest/download/StayLit.exe) and open it. No installation or administrator prompt is needed for normal use. If you cloned this repository or downloaded its ZIP, you can [build the EXE from source](#build-from-source).
 
 **Keep screen on** is enabled on first launch. You can leave it at that. Neither timer starts until you press its start button.
 
