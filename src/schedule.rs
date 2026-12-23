@@ -247,11 +247,12 @@ impl Countdown {
             .remaining(backend.now())
             .filter(|s| *s > 0)
             .ok_or("The remaining time is unavailable.")?;
+        let extended = s.saturating_add(300).min(MAX_SECONDS);
         if self.paused() {
-            self.state = State::Paused((s + 300).min(MAX_SECONDS));
+            self.state = State::Paused(extended);
             Ok(())
         } else {
-            self.apply(backend, self.action, s + 300)
+            self.apply(backend, self.action, extended)
         }
     }
 }
@@ -359,6 +360,18 @@ mod tests {
             assert!(b.calls.is_empty());
         }
     }
+    #[test]
+    fn snooze_caps_long_active_and_paused_timers() {
+        let mut timer = Countdown::new(Action::Shutdown);
+        let mut backend = Fake::default();
+        timer.apply(&mut backend, Action::Shutdown, MAX_SECONDS - 1).unwrap();
+        timer.snooze(&mut backend).unwrap();
+        assert_eq!(timer.remaining(backend.now()), Some(MAX_SECONDS));
+        timer.pause_or_resume(&mut backend).unwrap();
+        timer.snooze(&mut backend).unwrap();
+        assert_eq!(timer.remaining(backend.now()), Some(MAX_SECONDS));
+    }
+
     #[test]
     fn external_pending_requires_explicit_cancellation() {
         let mut t = Countdown::default();
